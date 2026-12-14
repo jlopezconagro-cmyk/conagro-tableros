@@ -5,7 +5,7 @@
   const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
   const $ = (s) => document.querySelector(s);
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k.startsWith('aria')) e.setAttribute('aria-' + k.slice(4).toLowerCase(), v); else e[k] = v; } kids.forEach(k => e.append(k)); return e; };
-  const MODS_JEFE = ['resumen', 'ventas', 'cartera', 'resultados', 'finanzas', 'inventarios', 'carga', 'usuarios'];
+  const MODS_JEFE = ['resumen', 'ventas', 'cartera', 'resultados', 'finanzas', 'inventarios', 'fx', 'carga', 'usuarios'];
   const MODS_VEND = ['meta', 'cartera', 'productos'];
   const TIPO_NOM = {cartera: 'Cartera de clientes', ventas: 'Ventas, metas y gastos', finanzas: 'Situación financiera', resultados: 'Estado de resultados', inventario: 'Análisis de inventario'};
   let SES = null, PERFIL = null, CAT = [], CTX = null;
@@ -100,7 +100,9 @@
         todo(() => sb.from('inv_cedis').select('*').eq('fecha', f)), todo(() => sb.from('inv_respuestas').select('fecha,cedis,clave,respuesta').eq('fecha', f))]);
       I = {fecha: f, kpis: R.kpis || {}, clasif: R.clasif || [], top: R.top || [], alertas: al.map(alertaArr), detalle: de.map(detArr), cedis: ce.map(cedArr), resp: respuestas(re)};
     }
-    return {D: armarCartera(fact, est), V: armarVentas(ven), F: doc('finanzas') || {cortes: [], avisos: []},
+    let FX = null;
+    try { const r = await sb.from('fx_tablero').select('datos').eq('id', 1).maybeSingle(); if (!r.error && r.data) FX = r.data.datos; } catch (e) { FX = null; }
+    return {FX, D: armarCartera(fact, est), V: armarVentas(ven), F: doc('finanzas') || {cortes: [], avisos: []},
       ER: doc('resultados') || {anio: null, meses: [], lineas: [], avisos: []}, I, MM: []};
   }
   async function datosVendedor() {

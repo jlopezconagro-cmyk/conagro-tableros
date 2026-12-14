@@ -9,7 +9,7 @@ const LIM = D.clientes.map(c => c[2]);
 const BK = ['Por vencer', '0–30 días', '30–60 días', '60–90 días', '3–6 meses', 'Más de 6 meses'];
 const BK_SHORT = ['Por vencer', '0–30 d', '30–60 d', '60–90 d', '3–6 m', '+6 m'];
 const BCOL = ['var(--b0)', 'var(--b1)', 'var(--b2)', 'var(--b3)', 'var(--b4)', 'var(--b5)'];
-const MODS_JEFE = ['resumen', 'ventas', 'cartera', 'resultados', 'finanzas', 'inventarios', 'carga', 'usuarios'];
+const MODS_JEFE = ['resumen', 'ventas', 'cartera', 'resultados', 'finanzas', 'inventarios', 'fx', 'carga', 'usuarios'];
 const MODS_VEND = ['meta', 'cartera', 'productos'];
 const USERS = {yo: CTX.user};
 const ICON = {
@@ -19,6 +19,7 @@ const ICON = {
   resultados: '<path d="M4 4h16v16H4z"/><path d="M8 15l3-3 2 2 3-4"/>',
   finanzas: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>',
   inventarios: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  fx: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   meta: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
   carga: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
   usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.8 2.7 2.5 3 5.2"/>',
@@ -31,6 +32,7 @@ const MOD = {
   resultados: {t: 'Estado de resultados', corto: 'Resultados'},
   finanzas: {t: 'Situación financiera', corto: 'Finanzas'},
   inventarios: {t: 'Inventarios'},
+  fx: {t: 'Tipo de cambio', corto: 'Dólar'},
   meta: {t: 'Mi meta', archivo: 'tu archivo de ventas y metas', items: ['Porcentaje de avance contra tu meta del mes y del año', 'Cuánto te falta y cuántos días quedan', 'Tus ventas por semana']},
   productos: {t: 'Mi inventario', corto: 'Inventario'},
   carga: {t: 'Cargar datos', corto: 'Cargar', admin: true},
@@ -783,11 +785,13 @@ function go(k) {
   $('#v-resultados').hidden = k !== 'resultados';
   $('#v-inventarios').hidden = k !== 'inventarios';
   $('#v-productos').hidden = k !== 'productos';
+  $('#v-fx').hidden = k !== 'fx';
   $('#v-carga').hidden = k !== 'carga';
   $('#v-usuarios').hidden = k !== 'usuarios';
   $('#v-pendiente').hidden = !MOD[k].pend;
   if (!hayDatos(k)) { ['#v-cartera', '#v-ventas', '#v-meta', '#v-finanzas', '#v-resultados', '#v-inventarios', '#v-productos'].forEach(s => $(s).hidden = true); $('#v-pendiente').hidden = false; drawVacio(k); window.scrollTo(0, 0); return; }
-  if (k === 'carga') CTX.admin.drawCarga();
+  if (k === 'fx') window.dibujarFx($('#v-fx'), CTX.FX);
+  else if (k === 'carga') CTX.admin.drawCarga();
   else if (k === 'usuarios') CTX.admin.drawUsuarios();
   else if (k === 'cartera') render();
   else if (k === 'resumen') drawResumen();
@@ -811,6 +815,7 @@ function hayDatos(k) {
   if (k === 'finanzas') return FC.length > 0;
   if (k === 'resultados') return !!(L.ventas && L.bruta && L.oper && L.neta && ER.meses.length);
   if (k === 'inventarios' || k === 'productos') return !!I.fecha;
+  if (k === 'fx') return true;
   return true;
 }
 function drawVacio(k) {
@@ -883,6 +888,17 @@ function drawResumen() {
         kp('Cumplimiento', pct(cur.v / cur.mc), 'avance anual ' + pct(cur.v / cur.m), cur.v / cur.mc < 0.9 ? 'neg' : ''),
         kp('Gasto / venta', pct(cur.g / cur.v), 'objetivo ' + pct(cur.obj / cur.v), cur.g > cur.obj ? 'neg' : '')));
       a.append(el('span', {className: 'go', textContent: 'Ver ventas →'}));
+    } else if (k === 'fx') {
+      const X = CTX.FX;
+      if (!X) { h.append(el('span', {className: 'soon', textContent: 'sin datos'})); a.append(el('p', {className: 'pend', textContent: 'Todavía no se ha corrido el proceso diario del tipo de cambio.'})); box.append(a); return; }
+      const f30 = X.filas.find(r => r.dias === 30), f365 = X.filas.find(r => r.dias === 365), m2 = (v) => '$' + v.toFixed(2);
+      const kp = (label, val, sub, bad) => el('div', {}, el('div', {className: 'k-label', textContent: label}), el('div', {className: 'k-val num', textContent: val, style: bad ? 'color:var(--bad)' : ''}), el('div', {className: 'k-sub', textContent: sub}));
+      const al = X.racha_fuera >= 3 && X.lado === 'arriba';
+      a.append(el('div', {className: 'row'},
+        kp('Último DOF', '$' + X.ultimo_dof.toFixed(4), 'al ' + fdate(X.fecha_emision)),
+        kp('Máximo a 30 días', m2(f30.maximo), 'rango ' + m2(f30.minimo) + ' a ' + m2(f30.maximo)),
+        kp(al ? 'Alerta' : 'Máximo a 12 meses', al ? X.racha_fuera + ' días fuera' : m2(f365.maximo), al ? 'por encima del rango' : 'referencia de riesgo', al)));
+      a.append(el('span', {className: 'go', textContent: 'Ver tipo de cambio →'}));
     } else {
       h.append(el('span', {className: 'soon', textContent: 'pendiente'}));
       a.append(el('p', {className: 'pend', textContent: `Se arma con ${MOD[k].archivo}: ${MOD[k].items[0][0].toLowerCase() + MOD[k].items[0].slice(1)}, y más.`}));

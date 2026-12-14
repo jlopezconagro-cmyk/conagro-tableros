@@ -156,15 +156,18 @@ def correr(sin_correo, sin_bajar, local):
              "hist": [[d.date().isoformat(), round(float(v), 4)] for d, v in ult.items()],
              "filas": tabla.to_dict("records"), "pasado30": pas, "seguimiento": seg,
              "resumen": resumen[resumen["dias"].isin(fx.RESUMEN)].to_dict("records"),
-             "alerta_activa": estado_alerta}
-    if not sin_correo:                      # el estado de alerta solo se confirma si el correo pudo salir
-        for asunto, cuerpo in avisos:
-            enviar("[Conagro TC] " + asunto, cuerpo, False)
-    else:
-        for asunto, cuerpo in avisos:
-            enviar("[Conagro TC] " + asunto, cuerpo, True)
-        datos["alerta_activa"] = prev.get("alerta_activa")
-    guardar_estado(datos, local)
+             "alerta_activa": prev.get("alerta_activa")}
+    guardar_estado(datos, local)            # 1) primero el tablero: el correo nunca debe impedir que se actualice
+    fallos = 0
+    for asunto, cuerpo in avisos:           # 2) despues los avisos; si uno falla, se reintenta en la siguiente corrida
+        try:
+            enviar("[Conagro TC] " + asunto, cuerpo, sin_correo)
+        except Exception as e:
+            fallos += 1
+            print(f"AVISO: no se pudo enviar el correo ({type(e).__name__}: {e}). El tablero SI se actualizo.")
+    if not sin_correo and not fallos and datos["alerta_activa"] != estado_alerta:
+        datos["alerta_activa"] = estado_alerta   # 3) solo si el correo salio, se marca la alerta como avisada
+        guardar_estado(datos, local)
     print(f"Listo | ultimo DOF {ultimo:.4f} ({fecha}) | racha fuera: {racha} {lado or ''} | avisos: {len(avisos)}")
 
 
